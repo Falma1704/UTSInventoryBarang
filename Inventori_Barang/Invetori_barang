@@ -1,0 +1,482 @@
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+import csv
+import os
+import time
+import threading
+
+
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+
+THEMES = {
+    "dark": {
+        "bg": "#0F1724",
+        "card": "#111827",
+        "muted": "#9AA4B2",
+        "accent": "#22C1C3",
+        "accent2": "#3B82F6",
+        "text": "white",
+        "btn_fg": "black",
+        "btn_bg": "#22C1C3",
+        "row_bg": "#0F1724",
+        "row_alt": "#0B1620"
+    },
+    "light": {
+        "bg": "#F3F4F6",
+        "card": "white",
+        "muted": "#475569",
+        "accent": "#0EA5A4",
+        "accent2": "#2563EB",
+        "text": "#0F1724",
+        "btn_fg": "white",
+        "btn_bg": "#0EA5A4",
+        "row_bg": "white",
+        "row_alt": "#F8FAFC"
+    }
+}
+
+
+def show_toast(root, text, duration=1800):
+    """Menampilkan toast di pojok kanan atas jendela utama"""
+    
+    toast = tk.Toplevel(root)
+    toast.overrideredirect(True)
+    toast.attributes("-topmost", True)
+    
+    root_x = root.winfo_rootx()
+    root_y = root.winfo_rooty()
+    root_w = root.winfo_width()
+    x = root_x + root_w - 260
+    y = root_y + 20
+    toast.geometry(f"240x50+{x}+{y}")
+    toast.configure(bg="#333", padx=10, pady=8)
+
+    lbl = tk.Label(toast, text=text, fg="white", bg="#333", font=("Segoe UI", 10))
+    lbl.pack(expand=True, fill="both")
+    
+    def _close_after():
+        time.sleep(duration/1000.0)
+        try:
+            toast.destroy()
+        except:
+            pass
+    threading.Thread(target=_close_after, daemon=True).start()
+
+
+class InventoryPremiumApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Inventory Premium - Aplikasi Inventory Mewah")
+        self.root.geometry("980x600")
+        
+        self.data = []
+        self.current_theme = "dark"
+
+
+        self.style = ttk.Style()
+
+        self.apply_theme(self.current_theme)
+        self.container = tk.Frame(root, bg=self.colors["bg"])
+        self.container.pack(fill="both", expand=True)
+
+        self.sidebar_frame = tk.Frame(self.container, width=220, bg=self.colors["card"])
+        self.sidebar_frame.pack(side="left", fill="y")
+
+        self.main_frame = tk.Frame(self.container, bg=self.colors["bg"])
+        self.main_frame.pack(side="left", fill="both", expand=True)
+
+        self.build_sidebar()
+
+        
+        self.build_header()
+
+        
+        self.page_container = tk.Frame(self.main_frame, bg=self.colors["bg"])
+        self.page_container.pack(fill="both", expand=True, padx=12, pady=12)
+
+        
+        self.inventory_page = tk.Frame(self.page_container, bg=self.colors["bg"])
+        self.chart_page = tk.Frame(self.page_container, bg=self.colors["bg"])
+        self.about_page = tk.Frame(self.page_container, bg=self.colors["bg"])
+
+        self.inventory_page.pack(fill="both", expand=True)
+        self.current_page = "inventory"
+
+        self.build_inventory_page()
+        self.build_chart_page()
+        self.build_about_page()
+
+       
+        self.load_sample_data()
+
+   
+    def apply_theme(self, theme_name):
+        if theme_name not in THEMES:
+            theme_name = "dark"
+        self.colors = THEMES[theme_name]
+        
+        self.style.theme_use("default")
+        self.style.configure("Treeview",
+                             background=self.colors["row_bg"],
+                             fieldbackground=self.colors["row_bg"],
+                             foreground=self.colors["text"],
+                             rowheight=28,
+                             bordercolor=self.colors["card"])
+        self.style.configure("Treeview.Heading",
+                             background=self.colors["card"],
+                             foreground=self.colors["accent"],
+                             font=("Segoe UI", 10, "bold"))
+        self.style.map('Treeview', background=[('selected', self.colors["accent"])],
+                       foreground=[('selected', 'black')])
+
+        
+        try:
+            self.root.configure(bg=self.colors["bg"])
+        except:
+            pass
+
+    def toggle_theme(self):
+        self.current_theme = "light" if self.current_theme == "dark" else "dark"
+        self.apply_theme(self.current_theme)
+        
+        self.sidebar_frame.configure(bg=self.colors["card"])
+        self.main_frame.configure(bg=self.colors["bg"])
+        self.container.configure(bg=self.colors["bg"])
+        self.page_container.configure(bg=self.colors["bg"])
+        self.header_frame.configure(bg=self.colors["card"])
+        self.title_label.configure(bg=self.colors["card"], fg=self.colors["accent"])
+       
+        self.input_card.configure(bg=self.colors["card"])
+        for w in [self.nama_entry, self.stok_entry, self.search_entry]:
+            w.configure(bg=self.colors["row_bg"], fg=self.colors["text"], insertbackground=self.colors["text"])
+      
+        self.tree.configure(background=self.colors["row_bg"])
+   
+        self.refresh_table()
+        show_toast(self.root, f"Theme switched to {self.current_theme}", 1200)
+
+   
+    def build_sidebar(self):
+        logo = tk.Label(self.sidebar_frame, text="🧾 INVENTORY", font=("Segoe UI", 12, "bold"),
+                        bg=self.colors["card"], fg=self.colors["accent"])
+        logo.pack(pady=18, padx=12, anchor="w")
+
+        btn_inv = tk.Button(self.sidebar_frame, text="Inventory", anchor="w",
+                            command=lambda: self.show_page("inventory"),
+                            relief="flat", bg=self.colors["card"], fg=self.colors["text"], padx=18)
+        btn_chart = tk.Button(self.sidebar_frame, text="Chart Stok", anchor="w",
+                              command=lambda: self.show_page("chart"),
+                              relief="flat", bg=self.colors["card"], fg=self.colors["text"], padx=18)
+        btn_about = tk.Button(self.sidebar_frame, text="About", anchor="w",
+                              command=lambda: self.show_page("about"),
+                              relief="flat", bg=self.colors["card"], fg=self.colors["text"], padx=18)
+
+        for b in (btn_inv, btn_chart, btn_about):
+            b.pack(fill="x", pady=6, padx=8)
+
+      
+        tk.Label(self.sidebar_frame, text="", bg=self.colors["card"]).pack(expand=True, fill="both")
+
+      
+        footer = tk.Frame(self.sidebar_frame, bg=self.colors["card"])
+        footer.pack(fill="x", padx=8, pady=10)
+
+        tk.Button(footer, text="Toggle Theme", command=self.toggle_theme, bg=self.colors["btn_bg"],
+                  fg=self.colors["btn_fg"], relief="flat").pack(fill="x", pady=4)
+        tk.Button(footer, text="Load CSV", command=self.load_csv, bg=self.colors["accent2"], fg="white",
+                  relief="flat").pack(fill="x", pady=4)
+        tk.Button(footer, text="Save CSV", command=self.save_csv, bg=self.colors["accent2"], fg="white",
+                  relief="flat").pack(fill="x", pady=4)
+
+    def build_header(self):
+        self.header_frame = tk.Frame(self.main_frame, bg=self.colors["card"], height=60)
+        self.header_frame.pack(fill="x", padx=12, pady=(12,6))
+        self.header_frame.pack_propagate(False)
+
+    
+        self.title_label = tk.Label(self.header_frame, text="Dashboard Inventory", font=("Segoe UI", 14, "bold"),
+                                    bg=self.colors["card"], fg=self.colors["accent"])
+        self.title_label.pack(side="left", padx=12)
+
+      
+        right_frame = tk.Frame(self.header_frame, bg=self.colors["card"])
+        right_frame.pack(side="right", padx=12)
+
+        tk.Button(right_frame, text="New (Clear)", command=self.clear_inputs, bg=self.colors["btn_bg"],
+                  fg=self.colors["btn_fg"], relief="flat").pack(side="right", padx=6)
+        tk.Button(right_frame, text="Save CSV", command=self.save_csv, bg=self.colors["accent2"],
+                  fg="white", relief="flat").pack(side="right", padx=6)
+
+
+    def show_page(self, name):
+     
+        for p in (self.inventory_page, self.chart_page, self.about_page):
+            p.pack_forget()
+        if name == "inventory":
+            self.inventory_page.pack(fill="both", expand=True)
+            self.current_page = "inventory"
+        elif name == "chart":
+            self.chart_page.pack(fill="both", expand=True)
+            self.current_page = "chart"
+            self.update_chart()
+        elif name == "about":
+            self.about_page.pack(fill="both", expand=True)
+            self.current_page = "about"
+
+    def build_inventory_page(self):
+   
+        left = tk.Frame(self.inventory_page, width=320, bg=self.colors["bg"])
+        left.pack(side="left", fill="y", padx=(0,10), pady=6)
+        left.pack_propagate(False)
+
+        self.input_card = tk.Frame(left, bg=self.colors["card"], bd=0)
+        self.input_card.pack(fill="x", padx=6, pady=6)
+
+        tk.Label(self.input_card, text="Nama Barang", bg=self.colors["card"],
+                 fg=self.colors["muted"], font=("Segoe UI", 10)).pack(anchor="w", padx=10, pady=(10,2))
+        self.nama_entry = tk.Entry(self.input_card, font=("Segoe UI", 11), bg=self.colors["row_bg"],
+                                   fg=self.colors["text"], insertbackground=self.colors["text"])
+        self.nama_entry.pack(fill="x", padx=10, pady=(0,8))
+
+        tk.Label(self.input_card, text="Stok", bg=self.colors["card"],
+                 fg=self.colors["muted"], font=("Segoe UI", 10)).pack(anchor="w", padx=10, pady=(4,2))
+        self.stok_entry = tk.Entry(self.input_card, font=("Segoe UI", 11), bg=self.colors["row_bg"],
+                                   fg=self.colors["text"], insertbackground=self.colors["text"])
+        self.stok_entry.pack(fill="x", padx=10, pady=(0,8))
+
+        btns = tk.Frame(self.input_card, bg=self.colors["card"])
+        btns.pack(fill="x", pady=10, padx=6)
+        tk.Button(btns, text="Tambah", command=self.add_item, bg=self.colors["btn_bg"], fg=self.colors["btn_fg"],
+                  relief="flat").pack(side="left", padx=6, ipadx=8)
+        tk.Button(btns, text="Edit", command=self.edit_item, bg="#F59E0B", fg="black",
+                  relief="flat").pack(side="left", padx=6, ipadx=8)
+        tk.Button(btns, text="Delete", command=self.delete_item, bg="#EF4444", fg="white",
+                  relief="flat").pack(side="left", padx=6, ipadx=8)
+
+       
+        tk.Label(self.input_card, text="Cari", bg=self.colors["card"], fg=self.colors["muted"],
+                 font=("Segoe UI", 10)).pack(anchor="w", padx=10, pady=(8,2))
+        search_row = tk.Frame(self.input_card, bg=self.colors["card"])
+        search_row.pack(fill="x", padx=10, pady=(0,8))
+        self.search_entry = tk.Entry(search_row, bg=self.colors["row_bg"], fg=self.colors["text"],
+                                     insertbackground=self.colors["text"], font=("Segoe UI", 11))
+        self.search_entry.pack(side="left", fill="x", expand=True)
+        tk.Button(search_row, text="Go", command=self.search_items, bg=self.colors["accent2"],
+                  fg="white", relief="flat").pack(side="left", padx=6)
+
+        
+        right = tk.Frame(self.inventory_page, bg=self.colors["bg"])
+        right.pack(side="left", fill="both", expand=True)
+
+   
+        table_card = tk.Frame(right, bg=self.colors["card"])
+        table_card.pack(fill="both", expand=True)
+
+     
+        columns = ("nama", "stok")
+        self.tree = ttk.Treeview(table_card, columns=columns, show="headings", selectmode="browse")
+        self.tree.heading("nama", text="Nama Barang")
+        self.tree.heading("stok", text="Stok")
+        self.tree.column("nama", width=400)
+        self.tree.column("stok", width=120, anchor="center")
+        self.tree.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tree.bind("<<TreeviewSelect>>", self.on_row_select)
+
+
+        self.status_label = tk.Label(right, text="Total Item: 0", bg=self.colors["bg"], fg=self.colors["muted"])
+        self.status_label.pack(anchor="se", padx=10, pady=6)
+
+    def build_chart_page(self):
+        tk.Label(self.chart_page, text="Chart Stok Barang", font=("Segoe UI", 14, "bold"),
+                 bg=self.colors["bg"], fg=self.colors["accent"]).pack(anchor="w", padx=8, pady=8)
+        self.chart_area = tk.Frame(self.chart_page, bg=self.colors["bg"])
+        self.chart_area.pack(fill="both", expand=True, padx=8, pady=8)
+
+        self.figure = Figure(figsize=(6,4), dpi=100)
+        self.ax = self.figure.add_subplot(111)
+        self.canvas = FigureCanvasTkAgg(self.figure, master=self.chart_area)
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+
+    def build_about_page(self):
+        tk.Label(self.about_page, text="Tentang Aplikasi", font=("Segoe UI", 16, "bold"),
+                 bg=self.colors["bg"], fg=self.colors["accent"]).pack(anchor="w", padx=8, pady=8)
+        about_text = ("Inventory Premium\n"
+                      "Versi demo - GUI Tkinter\n\n"
+                      "Fitur:\n- Tambah/Edit/Hapus\n- Save / Load CSV\n- Chart stok (matplotlib)\n- Theme Light/Dark\n- Toast notification\n\n")
+        tk.Label(self.about_page, text=about_text, font=("Segoe UI", 11),
+                 bg=self.colors["bg"], fg=self.colors["muted"], justify="left").pack(anchor="nw", padx=8, pady=8)
+
+
+    def add_item(self):
+        nama = self.nama_entry.get().strip()
+        stok = self.stok_entry.get().strip()
+        if nama == "" or stok == "":
+            messagebox.showwarning("Peringatan", "Nama dan stok harus diisi!")
+            return
+        try:
+            stok_int = int(stok)
+            if stok_int < 0:
+                raise ValueError
+        except:
+            messagebox.showwarning("Peringatan", "Stok harus bilangan bulat >= 0")
+            return
+
+
+        self.data.append((nama, stok_int))
+        self.refresh_table()
+        self.clear_inputs()
+        show_toast(self.root, f"Item '{nama}' ditambahkan", 1400)
+
+    def edit_item(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showwarning("Peringatan", "Pilih baris untuk diedit")
+            return
+        idx = int(self.tree.item(sel[0], "text"))
+        nama = self.nama_entry.get().strip()
+        stok = self.stok_entry.get().strip()
+        if nama == "" or stok == "":
+            messagebox.showwarning("Peringatan", "Nama dan stok harus diisi!")
+            return
+        try:
+            stok_int = int(stok)
+            if stok_int < 0:
+                raise ValueError
+        except:
+            messagebox.showwarning("Peringatan", "Stok harus bilangan bulat >= 0")
+            return
+
+    
+        self.data[idx] = (nama, stok_int)
+        self.refresh_table()
+        self.clear_inputs()
+        show_toast(self.root, f"Item dimodifikasi", 1200)
+
+    def delete_item(self):
+        sel = self.tree.selection()
+        if not sel:
+            messagebox.showwarning("Peringatan", "Pilih baris untuk dihapus")
+            return
+        ok = messagebox.askyesno("Konfirmasi", "Yakin akan menghapus item ini?")
+        if not ok:
+            return
+        idx = int(self.tree.item(sel[0], "text"))
+        nama = self.data[idx][0]
+  
+        del self.data[idx]
+        self.refresh_table()
+        self.clear_inputs()
+        show_toast(self.root, f"Item '{nama}' dihapus", 1200)
+
+    def on_row_select(self, event):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        idx = int(self.tree.item(sel[0], "text"))
+        nama, stok = self.data[idx]
+      
+        self.nama_entry.delete(0, tk.END)
+        self.nama_entry.insert(0, nama)
+        self.stok_entry.delete(0, tk.END)
+        self.stok_entry.insert(0, str(stok))
+
+    def clear_inputs(self):
+        self.nama_entry.delete(0, tk.END)
+        self.stok_entry.delete(0, tk.END)
+        self.search_entry.delete(0, tk.END)
+    
+        for s in self.tree.selection():
+            self.tree.selection_remove(s)
+
+    def refresh_table(self, filtered=None):
+    
+        for r in self.tree.get_children():
+            self.tree.delete(r)
+        source = filtered if filtered is not None else self.data
+        for i, (nama, stok) in enumerate(source):
+   
+            self.tree.insert("", "end", text=str(i), values=(nama, stok))
+        self.status_label.configure(text=f"Total Item: {len(source)}")
+
+    def search_items(self):
+        kw = self.search_entry.get().strip().lower()
+        if kw == "":
+            self.refresh_table()
+            return
+        filtered = [(n,s) for (n,s) in self.data if kw in n.lower()]
+        self.refresh_table(filtered)
+
+    def save_csv(self):
+        if not self.data:
+            messagebox.showinfo("Info", "Tidak ada data untuk disimpan.")
+            return
+        file = filedialog.asksaveasfilename(defaultextension=".csv",
+                                            filetypes=[("CSV files","*.csv")],
+                                            title="Simpan data ke CSV")
+        if not file:
+            return
+        try:
+            with open(file, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(["nama","stok"])
+                for nama, stok in self.data:
+                    writer.writerow([nama, stok])
+            show_toast(self.root, f"Data tersimpan ke {os.path.basename(file)}", 1600)
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal menyimpan: {e}")
+
+    def load_csv(self):
+        file = filedialog.askopenfilename(defaultextension=".csv",
+                                          filetypes=[("CSV files","*.csv")],
+                                          title="Pilih file CSV")
+        if not file:
+            return
+        try:
+            with open(file, newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                loaded = []
+                for row in reader:
+                    nama = row.get("nama") or row.get("Nama") or ""
+                    stok = row.get("stok") or row.get("Stok") or row.get("stok")
+                    try:
+                        stok_int = int(stok)
+                    except:
+                        stok_int = 0
+                    if nama:
+                        loaded.append((nama, stok_int))
+            self.data = loaded
+            self.refresh_table()
+            show_toast(self.root, f"Data dimuat dari {os.path.basename(file)}", 1600)
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal memuat CSV: {e}")
+
+ 
+    def update_chart(self):
+
+        names = [n for (n,s) in self.data]
+        stocks = [s for (n,s) in self.data]
+        self.ax.clear()
+        if names:
+            self.ax.bar(names, stocks)
+            self.ax.set_xticklabels(names, rotation=30, ha='right', fontsize=9)
+            self.ax.set_ylabel("Stok")
+            self.ax.set_title("Stok Barang")
+        else:
+            self.ax.text(0.5,0.5,"Tidak ada data", ha="center", va="center")
+        self.figure.tight_layout()
+        self.canvas.draw()
+
+
+    def load_sample_data(self):
+        sample = [("Monitor", 12), ("Keyboard", 25), ("Mouse", 40),
+                  ("Flashdisk 16GB", 50), ("Headset", 14), ("Laptop", 6)]
+        self.data = sample.copy()
+        self.refresh_table()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = InventoryPremiumApp(root)
+    root.mainloop(). komentnya 
