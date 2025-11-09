@@ -1,2 +1,18 @@
-# UTS_InventoryBarang
-Inventory Barang adalah aplikasi desktop sederhana untuk mengelola data barang dan stok, dibuat menggunakan Python, Tkinter, dan Matplotlib. Aplikasi ini dirancang dengan tampilan modern, minimalis, dan memiliki beberapa fitur premium seperti chart stok, tema gelap/terang, dan notifikasi toast yang mewah seperti aplikasi modern pada umumnya.
+Nama: Farma Farianda
+NPM:2410017514001
+Mata Kuliah: Programming Fundamental Automation
+
+Requirements:
+Python 3.x
+Visual Studio Code
+
+Libraries:
+tkinter (sudah bawaan Python)
+matplotlib
+
+Running code:
+python app.py
+
+Screenshot Application:
+
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/803ace0d-bf35-4c8a-8d95-3c80785a1c3c" />
