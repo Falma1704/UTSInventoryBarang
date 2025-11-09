@@ -3,15 +3,20 @@ NPM:2410017514001
 Mata Kuliah: Programming Fundamental Automation
 
 Requirements:
-Python 3.x
-Visual Studio Code
+
+-Python 3.x
+
+-Visual Studio Code
 
 Libraries:
-tkinter (sudah bawaan Python)
-matplotlib
+
+-tkinter
+
+-matplotlib
 
 Running code:
-python app.py
+
+-python app.py
 
 Screenshot Application:
 
